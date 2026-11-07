@@ -180,7 +180,7 @@
     margin-top:40px; display:flex; gap:0; max-width:520px; width:100%; border:3px solid var(--white);
   }
   .news-form input{
-    flex:1; background:none; border:none; color:var(--white); padding:18px 20px; font-size:15px;
+    flex:1; min-width:0; background:none; border:none; color:var(--white); padding:18px 20px; font-size:15px;
   }
   .news-form input::placeholder{ color:var(--dim); }
   .news-form input:focus{ outline:none; }
@@ -189,7 +189,7 @@
     padding:18px 26px; cursor:pointer; text-transform:uppercase; font-size:13px; border-left:3px solid var(--white);
   }
   .news-form button:hover{ background:var(--white); }
-  #news-response{ margin-top:20px; font-size:13px; color:var(--pink); font-weight:700; min-height:18px; }
+  #news-response{ margin-top:20px; font-size:13px; color:var(--black); font-weight:700; min-height:18px; }
 
   /* ---------- scene 9 ---------- */
   #scene9 h2{ font-size:clamp(30px,7vw,92px); }
@@ -736,32 +736,61 @@ const newsBtn = document.getElementById('news-submit');
 const newsInput = document.getElementById('news-email');
 const newsResponse = document.getElementById('news-response');
 
-const SHEET_ENDPOINT = 'https://script.google.com/macros/s/AKfycbyU2r0_jZQbgJdU2AC0VMzB2N01amX_YEiiOhqX5q2lPggSZl8_nnsLwd-yiZaTFbaR/exec';
+const KIT_SIGNUP_ENDPOINT = 'https://app.kit.com/forms/10156777/subscriptions';
+newsBtn.type = 'button';
+newsInput.required = true;
+newsResponse.setAttribute('role', 'status');
+newsResponse.setAttribute('aria-live', 'polite');
 
-newsBtn.addEventListener('click', ()=>{
-  const val = newsInput.value.trim();
-  if(!val || !val.includes('@')){
+newsBtn.addEventListener('click', async (event) => {
+  event.preventDefault();
+  if (newsBtn.disabled) return;
+
+  const email = newsInput.value.trim();
+  newsInput.value = email;
+  if (!email || !newsInput.checkValidity()) {
     newsResponse.textContent = "that's not an email. nice try though.";
+    newsInput.focus();
     return;
   }
-  newsBtn.disabled = true;
-  newsResponse.textContent = "sending...";
 
-  fetch(SHEET_ENDPOINT, {
-    method: 'POST',
-    body: new URLSearchParams({ email: val })
-  })
-  .then(()=>{
-    newsResponse.textContent = "screenshotted. I mean, subscribed.";
+  newsBtn.disabled = true;
+  newsResponse.textContent = 'sliding into your inbox...';
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 20000);
+
+  try {
+    const response = await fetch(KIT_SIGNUP_ENDPOINT, {
+      method: 'POST',
+      headers: { Accept: 'application/json' },
+      body: new URLSearchParams({ email_address: email }),
+      signal: controller.signal
+    });
+    const result = await response.json();
+    const hasErrors = Array.isArray(result.errors)
+      ? result.errors.length > 0
+      : Boolean(result.errors && Object.keys(result.errors).length);
+    if (!response.ok || hasErrors || result.success === false || result.status === 'error') {
+      throw new Error('Kit signup was not accepted');
+    }
+    newsResponse.textContent = "you're almost in. check your inbox and confirm — consent is sexy.";
     newsInput.value = '';
+  } catch (error) {
+    newsResponse.textContent = error.name === 'AbortError'
+      ? 'taking its sweet time. try again in a sec.'
+      : 'something broke. try again in a sec.';
+  } finally {
+    clearTimeout(timeout);
     newsBtn.disabled = false;
-  })
-  .catch(()=>{
-    newsResponse.textContent = "something broke. try again in a sec.";
-    newsBtn.disabled = false;
-  });
+  }
 });
-newsInput.addEventListener('keydown', (e)=>{ if(e.key==='Enter') newsBtn.click(); });
+
+newsInput.addEventListener('keydown', (event) => {
+  if (event.key === 'Enter') {
+    event.preventDefault();
+    newsBtn.click();
+  }
+});
 
   /* ---------- RANDOM POPUPS ---------- */
   const popupContainer = document.getElementById('popup-container');
